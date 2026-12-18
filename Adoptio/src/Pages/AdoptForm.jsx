@@ -4,11 +4,31 @@ import { useCart } from "../context/CartContext";
 import { createAdoptionRequests } from "../services/adoptionService";
 import { getApiError } from "../services/apiHelper";
 
-const FORM_FIELDS = ["fullName", "email", "mobile", "address", "reason"];
+const FORM_FIELDS = ["fullName", "email", "mobile", "address", "reason", "meetingDate", "meetingTime"];
+
+// Shelter ke time: Mon se Sat, 10 AM se 6 PM
+const MEETING_TIMES = [
+  "10:00 AM",
+  "11:00 AM",
+  "12:00 PM",
+  "01:00 PM",
+  "02:00 PM",
+  "03:00 PM",
+  "04:00 PM",
+  "05:00 PM",
+];
+
+// Aaj se kitne din baad ki date (yyyy-MM-dd)
+const getLocalDate = (daysFromToday) => {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromToday);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+};
 
 const AdoptForm = () => {
   const navigate = useNavigate();
-  const { cart, syncCart } = useCart();
+  const { cart, syncCart, clearCartByType } = useCart();
   const user = JSON.parse(localStorage.getItem("currentUser"));
 
   // Adoption me sirf pets jayenge (products Order form se)
@@ -23,6 +43,8 @@ const AdoptForm = () => {
     housingType: "My Own House",
     hasOtherPets: "No",
     reason: "I want to give this pet a loving and caring home.",
+    meetingDate: "",
+    meetingTime: "11:00 AM",
   });
   const [errors, setErrors] = useState({});
   const [pageError, setPageError] = useState("");
@@ -78,6 +100,18 @@ const AdoptForm = () => {
       newErrors.reason = "Please tell us why you want to adopt";
     }
 
+    if (!formData.meetingDate) {
+      newErrors.meetingDate = "Please choose a meeting date";
+    } else if (formData.meetingDate < getLocalDate(1)) {
+      newErrors.meetingDate = "Meeting date must be from tomorrow onwards";
+    } else if (new Date(`${formData.meetingDate}T00:00:00`).getDay() === 0) {
+      newErrors.meetingDate = "The shelter is closed on Sunday. Please choose Monday to Saturday";
+    }
+
+    if (!formData.meetingTime) {
+      newErrors.meetingTime = "Please choose a meeting time";
+    }
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -94,10 +128,12 @@ const AdoptForm = () => {
       const requests = await createAdoptionRequests({
         userId: user.id,
         ...formData,
-        items: petsToAdopt.map((pet) => ({ itemId: pet.id, quantity: pet.quantity })),
+        items: petsToAdopt.map((pet) => ({ itemId: pet.id, quantity: 1 })),
       });
 
-      navigate("/payment-cart", { state: { requests } });
+      // Requests ban gayi, ab pets cart me nahi rehne chahiye
+      clearCartByType("pet");
+      navigate("/meeting-booked", { state: { requests } });
     } catch (error) {
       const { fieldErrors, message } = getApiError(error);
 
@@ -131,7 +167,7 @@ const AdoptForm = () => {
     );
   }
 
-  const totalFee = petsToAdopt.reduce((sum, p) => sum + p.fee * p.quantity, 0);
+  const totalFee = petsToAdopt.reduce((sum, p) => sum + p.fee, 0);
 
   return (
     <div className="form-container">
@@ -142,12 +178,12 @@ const AdoptForm = () => {
           {petsToAdopt.map((p) => (
             <div className="adopt-pet-mini" key={p.id}>
               <img src={p.image} alt={p.name} />
-              <span>{p.name} x{p.quantity} (₹{p.fee * p.quantity})</span>
+              <span>{p.name} (₹{p.fee})</span>
             </div>
           ))}
         </div>
 
-        <p className="hint-text">Total Adoption Fee: ₹{totalFee}</p>
+        <p className="hint-text">Total Adoption Fee: ₹{totalFee} (to be paid after your meeting)</p>
 
         {notices.length > 0 && (
           <div className="pickup-box">
@@ -223,10 +259,37 @@ const AdoptForm = () => {
         />
         {errors.reason && <p className="error-text">{errors.reason}</p>}
 
+        <div className="pickup-box">
+          <h3 className="section-title">📅 Meet the Pet First</h3>
+          <p>
+            Before adopting, you will meet the pet at our shelter, so you can adopt only if you like it.
+            Choose a date and time to visit (Monday to Saturday, 10:00 AM to 06:00 PM).
+          </p>
+        </div>
+
+        <label className="field-label">Meeting Date</label>
+        <input
+          type="date"
+          name="meetingDate"
+          min={getLocalDate(1)}
+          max={getLocalDate(30)}
+          value={formData.meetingDate}
+          onChange={handleChange}
+        />
+        {errors.meetingDate && <p className="error-text">{errors.meetingDate}</p>}
+
+        <label className="field-label">Meeting Time</label>
+        <select name="meetingTime" value={formData.meetingTime} onChange={handleChange}>
+          {MEETING_TIMES.map((time) => (
+            <option key={time} value={time}>{time}</option>
+          ))}
+        </select>
+        {errors.meetingTime && <p className="error-text">{errors.meetingTime}</p>}
+
         {pageError && <p className="error-text">{pageError}</p>}
 
         <button type="submit" disabled={submitting}>
-          {submitting ? "Submitting..." : "Submit & Proceed to Payment"}
+          {submitting ? "Booking..." : "Submit & Book Meeting"}
         </button>
       </form>
     </div>

@@ -1,17 +1,16 @@
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { useCart } from "../context/CartContext";
 import { payForAdoptions } from "../services/adoptionService";
+import { getAllPets } from "../services/petService";
 import { createAdoptionPaymentOrder, openRazorpayCheckout } from "../services/paymentService";
 import { getApiError } from "../services/apiHelper";
 
 const Payment = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { cart, clearCartByType, syncCart } = useCart();
   const user = JSON.parse(localStorage.getItem("currentUser"));
 
-  // Adopt form submit hone par backend ki bani hui requests yahan aati hain
+  // My Orders ke "Proceed to Adopt" se aayi hui requests (meeting ho chuki)
   const requests = location.state?.requests || [];
 
   const [paymentMethod, setPaymentMethod] = useState("online");
@@ -22,7 +21,7 @@ const Payment = () => {
     return (
       <div className="not-found">
         <p>No order data found.</p>
-        <Link to="/cart" className="btn-primary">Go to Cart</Link>
+        <Link to="/order-history" className="btn-primary">Go to My Orders</Link>
       </div>
     );
   }
@@ -64,9 +63,15 @@ const Payment = () => {
       });
 
       // Pet ki jaankari (breed, age, vaccination) confirmation page ke liye
-      const items = cart.filter((item) => item.itemType === "pet");
+      let items = [];
 
-      clearCartByType("pet");
+      try {
+        const pets = await getAllPets();
+        items = pets.filter((pet) => paid.some((r) => r.petId === pet.id));
+      } catch {
+        items = [];
+      }
+
       navigate("/confirmation", { state: { requests: paid, items } });
     } catch (error) {
       if (error.isPaymentError) {
@@ -76,9 +81,6 @@ const Payment = () => {
         const otherMessages = Object.values(fieldErrors);
 
         setPayError([message, ...otherMessages].filter(Boolean).join(" "));
-
-        // Price ya stock badla ho to cart taaza kar do
-        syncCart().catch(() => {});
       }
     } finally {
       setPaying(false);
@@ -89,12 +91,15 @@ const Payment = () => {
     <div className="form-container">
       <div className="payment-page">
         <h2>Select Payment Option</h2>
+        <p className="hint-text">
+          Your meeting with the shelter is complete. Choose how you want to adopt your pet.
+        </p>
 
         <div className="order-summary-box">
           <h3>Order Summary:</h3>
           {requests.map((r) => (
             <div className="order-item" key={r.id}>
-              <span>{r.petName} - Qty: {r.quantity}</span>
+              <span>{r.petName}</span>
               <span>₹{r.unitPrice * r.quantity}</span>
             </div>
           ))}
@@ -131,10 +136,10 @@ const Payment = () => {
               checked={paymentMethod === "reserve"}
               onChange={() => setPaymentMethod("reserve")}
             />
-            <span>🏠 <strong>Pay at Adoption Center (Reserve Pet)</strong></span>
+            <span>🏠 <strong>Adopt at Shelter (Pay at the Shelter)</strong></span>
           </div>
           <p className="payment-option-desc">
-            Pet will be reserved in your name ("Booked"). Visit our center, meet the pet, and pay directly on location.
+            The pet will be adopted in your name. Pay the adoption fee directly at the shelter and take your pet home.
           </p>
         </label>
 
@@ -142,10 +147,10 @@ const Payment = () => {
 
         <div className="payment-btn-group">
           <button onClick={handlePayment} className="btn-pay" disabled={paying}>
-            {paying ? "Processing..." : "Pay & Complete Adoption"}
+            {paying ? "Processing..." : "Confirm Adoption"}
           </button>
-          <button onClick={() => navigate(-1)} className="btn-back-form" disabled={paying}>
-            Back to Form
+          <button onClick={() => navigate("/order-history")} className="btn-back-form" disabled={paying}>
+            Back to My Orders
           </button>
         </div>
       </div>

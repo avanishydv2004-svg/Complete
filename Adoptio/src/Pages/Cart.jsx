@@ -47,36 +47,49 @@ const Cart = () => {
     }
   };
 
-  const renderItem = (item) => (
-    <div className="cart-item" key={`${item.itemType}-${item.id}`}>
-      <img src={item.image} alt={item.name} />
-      <div className="cart-item-info">
-        <h3>{item.name}</h3>
-        <p>{item.itemType === "pet" ? `${item.breed} • ${item.age}` : `${item.category} • ${item.brand}`}</p>
-        <p>Fee: ₹{item.fee} each</p>
-        <p className="stock-text">Available: {item.stock}</p>
+  const renderItem = (item) => {
+    const isPet = item.itemType === "pet";
+
+    return (
+      <div className="cart-item" key={`${item.itemType}-${item.id}`}>
+        <img src={item.image} alt={item.name} />
+        <div className="cart-item-info">
+          <h3>{item.name}</h3>
+          <p>{isPet ? `${item.breed} • ${item.age}` : `${item.category} • ${item.brand}`}</p>
+          <p>Fee: ₹{item.fee}{isPet ? "" : " each"}</p>
+          {!isPet && <p className="stock-text">Available: {item.stock}</p>}
+        </div>
+
+        {isPet ? (
+          // Pet ek hi hota hai, isliye quantity badal nahi sakte
+          <div className="qty-control">
+            <span className="qty-value">Qty: 1</span>
+          </div>
+        ) : (
+          <div className="qty-control">
+            <button
+              onClick={() => decreaseQty(item.id, item.itemType)}
+              className="qty-btn"
+              disabled={item.quantity <= 1}
+            >
+              -
+            </button>
+            <span className="qty-value">{item.quantity}</span>
+            <button
+              onClick={() => increaseQty(item.id, item.itemType)}
+              className="qty-btn"
+              disabled={item.quantity >= item.stock}
+            >
+              +
+            </button>
+          </div>
+        )}
+
+        <p className="item-subtotal">₹{item.fee * item.quantity}</p>
+        <button onClick={() => removeFromCart(item.id, item.itemType)} className="btn-remove">Remove</button>
       </div>
-      <div className="qty-control">
-        <button
-          onClick={() => decreaseQty(item.id, item.itemType)}
-          className="qty-btn"
-          disabled={item.quantity <= 1}
-        >
-          -
-        </button>
-        <span className="qty-value">{item.quantity}</span>
-        <button
-          onClick={() => increaseQty(item.id, item.itemType)}
-          className="qty-btn"
-          disabled={item.quantity >= item.stock}
-        >
-          +
-        </button>
-      </div>
-      <p className="item-subtotal">₹{item.fee * item.quantity}</p>
-      <button onClick={() => removeFromCart(item.id, item.itemType)} className="btn-remove">Remove</button>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="cart-page">

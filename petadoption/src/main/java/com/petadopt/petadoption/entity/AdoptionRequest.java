@@ -57,7 +57,15 @@ public class AdoptionRequest {
     @Column(nullable = false, length = 1000)
     private String reason;
 
-    // Pending -> Approved (online paid) -> Adopted (admin ne pet de diya)
+    // Adoption se pehle shelter me meeting ki date (yyyy-MM-dd) aur time (jaise 11:00 AM)
+    @Column(length = 10)
+    private String meetingDate;
+
+    @Column(length = 10)
+    private String meetingTime;
+
+    // Meeting Scheduled -> Meeting Done -> Approved (online paid) -> Adopted (admin ne pet de diya)
+    // Beech me kabhi bhi Cancelled ho sakta hai
     @Column(nullable = false)
     private String status;
 
@@ -183,6 +191,22 @@ public class AdoptionRequest {
 
     public void setReason(String reason) {
         this.reason = reason;
+    }
+
+    public String getMeetingDate() {
+        return meetingDate;
+    }
+
+    public void setMeetingDate(String meetingDate) {
+        this.meetingDate = meetingDate;
+    }
+
+    public String getMeetingTime() {
+        return meetingTime;
+    }
+
+    public void setMeetingTime(String meetingTime) {
+        this.meetingTime = meetingTime;
     }
 
     public String getStatus() {

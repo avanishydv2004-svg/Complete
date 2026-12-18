@@ -17,7 +17,6 @@ const emptyForm = {
   location: "",
   fee: "",
   status: "Available",
-  stock: "",
   vaccinated: true,
 };
 
@@ -75,7 +74,8 @@ const ManagePets = () => {
     }
   };
 
-  // Backend ko wahi data bhejte hain jo PetRequest maangta hai
+  // Backend ko wahi data bhejte hain jo PetRequest maangta hai.
+  // Har pet ek hi hota hai: Available to stock 1, Adopted to stock 0.
   const toPayload = (finalType) => ({
     name: formData.name,
     type: finalType,
@@ -86,7 +86,7 @@ const ManagePets = () => {
     description: formData.description,
     location: formData.location,
     fee: formData.fee === "" ? null : Number(formData.fee),
-    stock: formData.stock === "" ? null : Number(formData.stock),
+    stock: formData.status === "Adopted" ? 0 : 1,
     status: formData.status,
     vaccinated: formData.vaccinated,
   });
@@ -145,7 +145,6 @@ const ManagePets = () => {
       location: pet.location,
       fee: pet.fee,
       status: pet.status,
-      stock: pet.stock,
       vaccinated: pet.vaccinated,
     });
     setNewType("");
@@ -231,21 +230,14 @@ const ManagePets = () => {
           <input type="number" name="fee" placeholder="Adoption Fee" value={formData.fee} onChange={handleChange} />
           {errors.fee && <p className="error-text">{errors.fee}</p>}
 
-          <label className="field-label">Pet Quantity (Available Stock, max 10)</label>
-          <input
-            type="number"
-            name="stock"
-            placeholder="e.g. 5"
-            value={formData.stock}
-            onChange={handleChange}
-          />
-          {errors.stock && <p className="error-text">{errors.stock}</p>}
-
           <select name="status" value={formData.status} onChange={handleChange}>
             <option value="Available">Available</option>
             <option value="Adopted">Adopted</option>
           </select>
           {errors.status && <p className="error-text">{errors.status}</p>}
+
+          <p className="hint-text">Each pet is a single animal, so its quantity is always 1.</p>
+          {errors.stock && <p className="error-text">{errors.stock}</p>}
 
           <label className="terms-check">
             <input

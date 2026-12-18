@@ -30,13 +30,13 @@ public class AdoptionController {
         this.adoptionService = adoptionService;
     }
 
-    // Adopt form submit
+    // Adopt form submit + meeting book
     @PostMapping
     public ResponseEntity<List<AdoptionRequest>> create(@Valid @RequestBody AdoptionCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(adoptionService.createRequests(request));
     }
 
-    // Payment
+    // Payment (meeting ke baad)
     @PostMapping("/pay")
     public List<AdoptionRequest> pay(@Valid @RequestBody PaymentRequest request) {
         return adoptionService.pay(request);
@@ -52,6 +52,12 @@ public class AdoptionController {
     @GetMapping("/user/{userId}")
     public List<AdoptionRequest> getByUser(@PathVariable Long userId) {
         return adoptionService.getUserRequests(userId);
+    }
+
+    // Admin: "Meeting Done" button
+    @PatchMapping("/{id}/meeting-done")
+    public AdoptionRequest markMeetingDone(@PathVariable Long id) {
+        return adoptionService.markMeetingDone(id);
     }
 
     // Admin: "Adopted" button

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { getUserAdoptions, cancelAdoption } from "../services/adoptionService";
 import { getUserProductRequests, cancelProductRequest } from "../services/productRequestService";
 import { getApiError } from "../services/apiHelper";
@@ -11,10 +12,16 @@ const getPaymentInfo = (order) => {
     return { label: "PAID", color: "var(--accent-green)", isPaid: true };
   }
   if (order.paymentStatus === "Reserved") {
-    return { label: "RESERVED - PAY AT CENTER", color: "var(--accent-yellow)", isPaid: false };
+    return { label: "ADOPT AT SHELTER", color: "var(--accent-yellow)", isPaid: false };
   }
   if (order.paymentStatus === "Cash on Delivery") {
     return { label: "CASH ON DELIVERY", color: "var(--accent-yellow)", isPaid: false };
+  }
+  if (order.orderType === "pet" && order.status === "Meeting Scheduled") {
+    return { label: "MEETING SCHEDULED", color: "var(--accent-yellow)", isPaid: false };
+  }
+  if (order.orderType === "pet" && order.status === "Meeting Done") {
+    return { label: "PAYMENT PENDING", color: "var(--accent-yellow)", isPaid: false };
   }
   return { label: "PAYMENT INCOMPLETE", color: "var(--accent-red)", isPaid: false };
 };
@@ -22,7 +29,7 @@ const getPaymentInfo = (order) => {
 const getPaymentModeLabel = (order) => {
   if (!order.paymentMode) return "Not selected yet";
   if (order.paymentMode === "online") return "Online Payment (Razorpay)";
-  return order.orderType === "pet" ? "Pay at Adoption Center" : "Cash on Delivery";
+  return order.orderType === "pet" ? "Adopt at Shelter (Pay at the Shelter)" : "Cash on Delivery";
 };
 
 // Cancel tab tak ho sakta hai jab tak adoption/delivery nahi hui aur online paisa nahi gaya
@@ -32,12 +39,29 @@ const canCancel = (order) =>
   order.status !== "Delivered" &&
   order.paymentStatus !== "Paid";
 
+// Meeting ho chuki hai aur abhi adoption ka payment/option baaki hai
+const canProceedToAdopt = (order) =>
+  order.orderType === "pet" && order.status === "Meeting Done" && !order.paymentStatus;
+
 const formatDate = (timestamp) =>
   new Date(timestamp).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
+
+// "2026-12-20" aur "11:00 AM" ko ek line me badalta hai
+const formatMeeting = (order) => {
+  if (!order.meetingDate) return "";
+
+  const date = new Date(`${order.meetingDate}T00:00:00`).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
+  return `${date}, ${order.meetingTime}`;
+};
 
 // Backend ki adoption request ko table ke row me badalta hai
 const toPetOrder = (r) => {
@@ -57,6 +81,8 @@ const toPetOrder = (r) => {
     paymentStatus: r.paymentStatus,
     paymentMode: r.paymentMode,
     upiId: r.upiId,
+    meetingDate: r.meetingDate,
+    meetingTime: r.meetingTime,
     status: r.status,
     raw: r,
   };
@@ -86,6 +112,7 @@ const toProductOrder = (r) => {
 };
 
 const OrderHistory = () => {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [typeFilter, setTypeFilter] = useState("All");
@@ -125,6 +152,11 @@ const OrderHistory = () => {
 
     loadOrders();
   }, []);
+
+  // "Proceed to Adopt": meeting ke baad payment page kholta hai
+  const handleProceed = (order) => {
+    navigate("/payment-cart", { state: { requests: [order.raw] } });
+  };
 
   // "Cancel" button: admin ko bhi request "Cancelled" dikhegi
   const handleCancel = async (order) => {
@@ -198,6 +230,7 @@ ${isPet ? "Pet" : "Product"}: ${order.name} (ID: ${order.itemId})
 Quantity: ${order.quantity}
 Price per item: ${order.unitPrice > 0 ? "Rs. " + order.unitPrice : "N/A"}
 Total Amount: ${order.amount > 0 ? "Rs. " + order.amount : "N/A"}
+${isPet && order.meetingDate ? `\nShelter Meeting: ${formatMeeting(order)}` : ""}
 
 Payment Mode: ${getPaymentModeLabel(order)}
 ${order.paymentMode === "online" ? `Payment ID: ${order.upiId}` : ""}
@@ -223,7 +256,7 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
   };
 
   const isGoodStatus = (status) =>
-    status === "Adopted" || status === "Approved" || status === "Delivered";
+    status === "Adopted" || status === "Approved" || status === "Delivered" || status === "Meeting Done";
 
   return (
     <div className="manage-page">
@@ -287,6 +320,12 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
                   <td>{order.orderType === "pet" ? "🐾 Pet" : "🛒 Product"}</td>
                   <td>
                     <img src={order.image} alt={order.name} className="table-img" /> {order.name}
+                    {order.orderType === "pet" && order.meetingDate && (
+                      <>
+                        <br />
+                        <small>📅 Meeting: {formatMeeting(order)}</small>
+                      </>
+                    )}
                   </td>
                   <td><strong>{order.itemId}</strong></td>
                   <td>{order.quantity}</td>
@@ -313,6 +352,16 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
                     >
                       ⬇️ Receipt
                     </button>
+                    {canProceedToAdopt(order) && (
+                      <button
+                        onClick={() => handleProceed(order)}
+                        className="btn-view-details"
+                        style={{ backgroundColor: "var(--accent-green)" }}
+                        title="Your meeting is done. Choose how you want to adopt."
+                      >
+                        ➡ Proceed to Adopt
+                      </button>
+                    )}
                     {canCancel(order) && (
                       <button
                         onClick={() => handleCancel(order)}
@@ -323,6 +372,11 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
                       >
                         {cancellingKey === key ? "Cancelling..." : "✖ Cancel"}
                       </button>
+                    )}
+                    {order.orderType === "pet" && order.status === "Meeting Scheduled" && (
+                      <small style={{ width: "100%", fontSize: "11px", color: "var(--text-faint)" }}>
+                        Meet the pet at the shelter first
+                      </small>
                     )}
                   </td>
                 </tr>
@@ -347,6 +401,16 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)`
               <p><strong>Date:</strong> {selectedOrder.date}</p>
               <p><strong>Order Status:</strong> {selectedOrder.status}</p>
             </div>
+
+            {selectedOrder.orderType === "pet" && selectedOrder.meetingDate && (
+              <div className="confirmation-section">
+                <h3 className="section-title">📅 Shelter Meeting</h3>
+                <p><strong>Date & Time:</strong> {formatMeeting(selectedOrder)}</p>
+                <p>
+                  <strong>Place:</strong> PetAdopt Main Center, Plot No. 42, Green Park Road, Near City Mall, Mumbai - 400001
+                </p>
+              </div>
+            )}
 
             <div className="confirmation-section">
               <h3 className="section-title">👤 Your Information</h3>

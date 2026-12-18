@@ -16,6 +16,7 @@ import Payment from "./Payment";
 import ProductPayment from "./ProductPayment";
 import Confirmation from "./Confirmation";
 import ProductConfirmation from "./ProductConfirmation";
+import MeetingBooked from "./MeetingBooked";
 import OrderHistory from "./OrderHistory";
 import Login from "./Login";
 import Register from "./Register";
@@ -67,6 +68,14 @@ const AppRouter = () => {
           element={
             <ProtectedRoute>
               <AdoptForm />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="meeting-booked"
+          element={
+            <ProtectedRoute>
+              <MeetingBooked />
             </ProtectedRoute>
           }
         />

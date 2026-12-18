@@ -1,5 +1,8 @@
 package com.petadopt.petadoption.service;
 
+import java.time.DateTimeException;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +17,7 @@ import com.petadopt.petadoption.dto.PaymentRequest;
 import com.petadopt.petadoption.entity.AdoptionRequest;
 import com.petadopt.petadoption.entity.Pet;
 import com.petadopt.petadoption.exception.BadRequestException;
+import com.petadopt.petadoption.exception.FieldException;
 import com.petadopt.petadoption.exception.ResourceNotFoundException;
 import com.petadopt.petadoption.repository.AdoptionRequestRepository;
 import com.petadopt.petadoption.repository.PetRepository;
@@ -37,12 +41,14 @@ public class AdoptionService {
         this.razorpayService = razorpayService;
     }
 
-    // Step 1: Adopt form submit (har pet ki ek request banti hai, payment abhi baaki)
+    // Step 1: Adopt form submit + shelter me meeting book (abhi koi payment nahi)
     @Transactional
     public List<AdoptionRequest> createRequests(AdoptionCreateRequest request) {
 
         userRepository.findById(request.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id " + request.getUserId()));
+
+        checkMeetingDate(request.getMeetingDate());
 
         List<AdoptionRequest> saved = new ArrayList<>();
 
@@ -56,10 +62,6 @@ public class AdoptionService {
                 throw new BadRequestException(pet.getName() + " is not available for adoption");
             }
 
-            if (item.getQuantity() > pet.getStock()) {
-                throw new BadRequestException("Only " + pet.getStock() + " " + pet.getName() + " available");
-            }
-
             AdoptionRequest adoption = new AdoptionRequest();
             adoption.setUserId(request.getUserId());
 
@@ -68,7 +70,9 @@ public class AdoptionService {
             adoption.setPetName(pet.getName());
             adoption.setPetImage(pet.getImage());
             adoption.setUnitPrice(pet.getFee());
-            adoption.setQuantity(item.getQuantity());
+
+            // Har pet ek hi jaanwar hai, isliye quantity hamesha 1
+            adoption.setQuantity(1);
 
             adoption.setFullName(request.getFullName());
             adoption.setEmail(request.getEmail());
@@ -78,7 +82,11 @@ public class AdoptionService {
             adoption.setHasOtherPets(request.getHasOtherPets());
             adoption.setReason(request.getReason());
 
-            adoption.setStatus("Pending");
+            // Adoption se pehle user shelter me pet se milega
+            adoption.setMeetingDate(request.getMeetingDate());
+            adoption.setMeetingTime(request.getMeetingTime());
+
+            adoption.setStatus("Meeting Scheduled");
             adoption.setCreatedAt(System.currentTimeMillis());
 
             saved.add(adoptionRepository.save(adoption));
@@ -87,7 +95,27 @@ public class AdoptionService {
         return saved;
     }
 
-    // Step 2a: Razorpay order (total price database se nikalta hai)
+    // Step 2: Admin: "Meeting Done" button (user shelter me pet se mil chuka)
+    @Transactional
+    public AdoptionRequest markMeetingDone(Long id) {
+
+        AdoptionRequest adoption = adoptionRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Adoption request not found with id " + id));
+
+        if ("Cancelled".equals(adoption.getStatus())) {
+            throw new BadRequestException("This request was cancelled by the user");
+        }
+
+        // Sirf "Meeting Scheduled" ko badalte hain. Aage ke status (Done, Approved, Adopted) waise hi rehte hain.
+        if (!"Meeting Scheduled".equals(adoption.getStatus())) {
+            return adoption;
+        }
+
+        adoption.setStatus("Meeting Done");
+        return adoptionRepository.save(adoption);
+    }
+
+    // Step 3a: Razorpay order (total price database se nikalta hai)
     @Transactional(readOnly = true)
     public PaymentOrderResponse createPaymentOrder(PaymentOrderRequest request) {
 
@@ -104,7 +132,7 @@ public class AdoptionService {
         return razorpayService.createOrder(total, receipt);
     }
 
-    // Step 2b: Payment (stock yahin kam hota hai)
+    // Step 3b: Payment (pet yahin "Adopted" hota hai). Ye sirf meeting ke baad hota hai.
     @Transactional
     public List<AdoptionRequest> pay(PaymentRequest request) {
 
@@ -139,13 +167,9 @@ public class AdoptionService {
             // Payment ke waqt dobara pet, price aur stock check
             Pet pet = checkPetBeforePayment(adoption);
 
-            int newStock = pet.getStock() - adoption.getQuantity();
-            pet.setStock(newStock);
-
-            if (newStock == 0) {
-                pet.setStatus("Adopted");
-            }
-
+            // Har pet ek hi hota hai: adopt ya reserve hote hi stock 0 aur status "Adopted"
+            pet.setStock(0);
+            pet.setStatus("Adopted");
             petRepository.save(pet);
 
             adoption.setPaymentMode(mode);
@@ -156,6 +180,7 @@ public class AdoptionService {
                 adoption.setPaymentStatus("Paid");
                 adoption.setStatus("Approved");
             } else {
+                // Adopt at Shelter: paisa shelter me dena hai
                 adoption.setPaymentStatus("Reserved");
             }
 
@@ -190,6 +215,10 @@ public class AdoptionService {
             throw new BadRequestException("This request was cancelled by the user");
         }
 
+        if ("Meeting Scheduled".equals(adoption.getStatus())) {
+            throw new BadRequestException("The meeting with the shelter is not completed yet");
+        }
+
         adoption.setStatus("Adopted");
         return adoptionRepository.save(adoption);
     }
@@ -219,15 +248,11 @@ public class AdoptionService {
                     "Online paid orders cannot be cancelled here. Please contact the shelter");
         }
 
-        // Reserve kiya tha to payment ke waqt stock kam hua tha, wo wapas jodo
+        // Adopt at Shelter chuna tha to pet "Adopted" ho gaya tha, use wapas "Available" karo
         if ("Reserved".equals(adoption.getPaymentStatus())) {
             petRepository.findById(adoption.getPetId()).ifPresent(pet -> {
-                pet.setStock(pet.getStock() + adoption.getQuantity());
-
-                if ("Adopted".equals(pet.getStatus())) {
-                    pet.setStatus("Available");
-                }
-
+                pet.setStock(1);
+                pet.setStatus("Available");
                 petRepository.save(pet);
             });
         }
@@ -236,7 +261,30 @@ public class AdoptionService {
         return adoptionRepository.save(adoption);
     }
 
-    // Request mili, usi user ki hai, aur abhi payment nahi hua
+    // Meeting kal ya uske baad ki ho, 30 din ke andar, aur Sunday na ho (shelter Mon-Sat khula hai)
+    private void checkMeetingDate(String meetingDate) {
+        try {
+            LocalDate date = LocalDate.parse(meetingDate);
+            LocalDate today = LocalDate.now();
+
+            if (!date.isAfter(today)) {
+                throw new FieldException("meetingDate", "Meeting date must be from tomorrow onwards");
+            }
+
+            if (date.isAfter(today.plusDays(30))) {
+                throw new FieldException("meetingDate", "Please choose a date within the next 30 days");
+            }
+
+            if (date.getDayOfWeek() == DayOfWeek.SUNDAY) {
+                throw new FieldException("meetingDate",
+                        "The shelter is closed on Sunday. Please choose Monday to Saturday");
+            }
+        } catch (DateTimeException e) {
+            throw new FieldException("meetingDate", "Enter a valid date");
+        }
+    }
+
+    // Request mili, usi user ki hai, meeting ho chuki hai, aur abhi payment nahi hua
     private AdoptionRequest getUnpaidRequest(Long requestId, Long userId) {
 
         AdoptionRequest adoption = adoptionRepository.findById(requestId)
@@ -255,10 +303,16 @@ public class AdoptionService {
             throw new BadRequestException("Payment is already completed for request " + requestId);
         }
 
+        // Adoption se pehle shelter ke saath meeting zaroori hai
+        if (!"Meeting Done".equals(adoption.getStatus())) {
+            throw new BadRequestException(
+                    "Please meet the pet at the shelter first. Adoption opens after the shelter marks your meeting as done");
+        }
+
         return adoption;
     }
 
-    // Pet abhi bhi hai, price wahi hai, stock kaafi hai
+    // Pet abhi bhi hai, price wahi hai, aur kisi aur ne adopt nahi kiya
     private Pet checkPetBeforePayment(AdoptionRequest adoption) {
 
         Pet pet = petRepository.findById(adoption.getPetId())
@@ -272,8 +326,8 @@ public class AdoptionService {
                     + ". Please go back and place the order again");
         }
 
-        if (pet.getStock() < adoption.getQuantity()) {
-            throw new BadRequestException("Not enough stock for " + pet.getName());
+        if (!"Available".equals(pet.getStatus()) || pet.getStock() < 1) {
+            throw new BadRequestException(pet.getName() + " has already been adopted by someone else");
         }
 
         return pet;

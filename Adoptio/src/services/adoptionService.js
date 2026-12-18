@@ -3,13 +3,13 @@ import { BASE_URL } from "./apiHelper";
 
 const ADOPTION_URL = `${BASE_URL}/adoptions`;
 
-// Adopt form submit (har pet ki ek request banti hai)
+// Adopt form submit + meeting book (har pet ki ek request banti hai)
 export const createAdoptionRequests = async (adoptionData) => {
   const response = await axios.post(ADOPTION_URL, adoptionData);
   return response.data;
 };
 
-// Payment
+// Payment (meeting ke baad)
 export const payForAdoptions = async (paymentData) => {
   const response = await axios.post(`${ADOPTION_URL}/pay`, paymentData);
   return response.data;
@@ -24,6 +24,12 @@ export const getAllAdoptions = async () => {
 // User: sirf apni requests
 export const getUserAdoptions = async (userId) => {
   const response = await axios.get(`${ADOPTION_URL}/user/${userId}`);
+  return response.data;
+};
+
+// Admin: "Meeting Done" button
+export const markMeetingDone = async (id) => {
+  const response = await axios.patch(`${ADOPTION_URL}/${id}/meeting-done`);
   return response.data;
 };
 

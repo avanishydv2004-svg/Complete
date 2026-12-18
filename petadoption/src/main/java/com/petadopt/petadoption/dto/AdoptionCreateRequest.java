@@ -38,6 +38,18 @@ public class AdoptionCreateRequest {
     @NotBlank(message = "Please tell us why you want to adopt")
     private String reason;
 
+    // Adoption se pehle shelter me meeting (date aur time)
+    @NotBlank(message = "Please choose a meeting date")
+    @Pattern(regexp = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", message = "Enter a valid date")
+    private String meetingDate;
+
+    @NotBlank(message = "Please choose a meeting time")
+    @Pattern(
+        regexp = "^(10:00 AM|11:00 AM|12:00 PM|01:00 PM|02:00 PM|03:00 PM|04:00 PM|05:00 PM)$",
+        message = "Select a valid meeting time"
+    )
+    private String meetingTime;
+
     @Valid
     @NotEmpty(message = "At least one pet is required")
     private List<OrderItemRequest> items;
@@ -104,6 +116,22 @@ public class AdoptionCreateRequest {
 
     public void setReason(String reason) {
         this.reason = reason;
+    }
+
+    public String getMeetingDate() {
+        return meetingDate;
+    }
+
+    public void setMeetingDate(String meetingDate) {
+        this.meetingDate = meetingDate;
+    }
+
+    public String getMeetingTime() {
+        return meetingTime;
+    }
+
+    public void setMeetingTime(String meetingTime) {
+        this.meetingTime = meetingTime;
     }
 
     public List<OrderItemRequest> getItems() {

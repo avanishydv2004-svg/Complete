@@ -19,14 +19,16 @@ const getUserKey = () => {
 const loadCart = (userKey) => {
   try {
     const saved = JSON.parse(localStorage.getItem(`cart_${userKey}`) || "[]");
-    // Bahut purane format wale items hata do
-    return saved.filter((item) => item.itemType && item.quantity);
+    // Bahut purane format wale items hata do. Pet ki quantity hamesha 1.
+    return saved
+      .filter((item) => item.itemType && item.quantity)
+      .map((item) => (item.itemType === "pet" ? { ...item, quantity: 1 } : item));
   } catch {
     return [];
   }
 };
 
-// Guest ka cart login ke baad user ke cart me jod do (quantity stock se zyada na ho)
+// Guest ka cart login ke baad user ke cart me jod do (product ki quantity stock se zyada na ho, pet ki hamesha 1)
 const mergeCarts = (userCart, guestCart) => {
   const merged = [...userCart];
 
@@ -37,6 +39,8 @@ const mergeCarts = (userCart, guestCart) => {
 
     if (index === -1) {
       merged.push(guestItem);
+    } else if (merged[index].itemType === "pet") {
+      merged[index] = { ...merged[index], quantity: 1 };
     } else {
       const total = merged[index].quantity + guestItem.quantity;
       merged[index] = { ...merged[index], quantity: Math.min(total, merged[index].stock) };
@@ -99,13 +103,20 @@ export const CartProvider = ({ children }) => {
   const addToCart = (item, itemType = "pet") => {
     setCart((prev) => {
       const existing = prev.find((p) => p.id === item.id && p.itemType === itemType);
+
       if (existing) {
+        // Pet ek hi hota hai, uski quantity nahi badhti
+        if (itemType === "pet") {
+          return prev;
+        }
+
         return prev.map((p) =>
           p.id === item.id && p.itemType === itemType && p.quantity < p.stock
             ? { ...p, quantity: p.quantity + 1 }
             : p
         );
       }
+
       return [...prev, { ...item, quantity: 1, itemType }];
     });
   };
@@ -114,7 +125,10 @@ export const CartProvider = ({ children }) => {
     setCart((prev) => prev.filter((p) => !(p.id === id && p.itemType === itemType)));
   };
 
+  // Sirf products ki quantity badhti hai, pet ki nahi
   const increaseQty = (id, itemType = "pet") => {
+    if (itemType === "pet") return;
+
     setCart((prev) =>
       prev.map((p) =>
         p.id === id && p.itemType === itemType && p.quantity < p.stock
@@ -125,6 +139,8 @@ export const CartProvider = ({ children }) => {
   };
 
   const decreaseQty = (id, itemType = "pet") => {
+    if (itemType === "pet") return;
+
     setCart((prev) =>
       prev.map((p) =>
         p.id === id && p.itemType === itemType && p.quantity > 1
@@ -167,7 +183,8 @@ export const CartProvider = ({ children }) => {
         notices.push(`Price of ${item.name} changed from ₹${item.fee} to ₹${latest.fee}.`);
       }
 
-      let quantity = item.quantity;
+      // Pet ki quantity hamesha 1
+      let quantity = item.itemType === "pet" ? 1 : item.quantity;
 
       if (quantity > latest.stock) {
         quantity = latest.stock;

@@ -1,6 +1,13 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 
+const formatMeetingDate = (date) =>
+  new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
 const Confirmation = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -24,11 +31,15 @@ const Confirmation = () => {
   const paymentMode = first.paymentMode;
   const status = first.paymentStatus || "Pending";
   const paymentModeLabel =
-    paymentMode === "online" ? "Online Payment (UPI)" : "Pay at Adoption Center";
+    paymentMode === "online" ? "Online Payment (Razorpay)" : "Adopt at Shelter (Pay at the Shelter)";
 
   const totalFee = requests.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0);
 
-  // Breed, age, vaccination cart ki copy se aate hain
+  const meetingText = first.meetingDate
+    ? `${formatMeetingDate(first.meetingDate)}, ${first.meetingTime}`
+    : "";
+
+  // Breed, age, vaccination pet ki list se aate hain
   const getExtra = (request) => items.find((item) => item.id === request.petId) || {};
 
   const handlePrint = () => {
@@ -52,6 +63,7 @@ Applicant: ${first.fullName}
 Email: ${first.email}
 Mobile: ${first.mobile}
 Address: ${first.address}
+${meetingText ? `Shelter Meeting: ${meetingText}` : ""}
 
 Pets: ${requests
       .map((r) => `${r.petName} (Pet ID: ${r.petId}) x${r.quantity} - Rs. ${r.unitPrice * r.quantity}`)
@@ -59,7 +71,7 @@ Pets: ${requests
 Total Amount: Rs. ${totalFee}
 
 Payment Mode: ${paymentModeLabel}
-${paymentMode === "online" ? `UPI ID: ${first.upiId}` : ""}
+${paymentMode === "online" ? `Payment ID: ${first.upiId}` : ""}
 Status: ${status}
 
 Pickup Location: PetAdopt Main Center, Plot No. 42, Green Park Road, Near City Mall, Mumbai - 400001
@@ -87,6 +99,7 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)
         <p><strong>Housing Type:</strong> {first.housingType}</p>
         <p><strong>Has Other Pets:</strong> {first.hasOtherPets}</p>
         <p><strong>Residential Address:</strong> {first.address}</p>
+        {meetingText && <p><strong>Shelter Meeting:</strong> {meetingText}</p>}
       </div>
 
       <div className="confirmation-section">
@@ -119,12 +132,12 @@ Visiting Hours: 10:00 AM to 06:00 PM (Mon - Sat)
       <div className="payment-status-box">
         <h3 className="section-title">💳 Payment Status Details</h3>
         <p><strong>Payment Mode:</strong> {paymentModeLabel}</p>
-        {paymentMode === "online" && <p><strong>UPI ID:</strong> {first.upiId}</p>}
+        {paymentMode === "online" && <p><strong>Payment ID:</strong> {first.upiId}</p>}
         <p><strong>Total Amount:</strong> ₹{totalFee}</p>
         <p>
           <strong>Status:</strong>{" "}
           <span className={`status-badge ${status === "Paid" ? "status-paid" : "status-reserved"}`}>
-            {status.toUpperCase()}
+            {status === "Reserved" ? "ADOPT AT SHELTER" : status.toUpperCase()}
           </span>
         </p>
       </div>
